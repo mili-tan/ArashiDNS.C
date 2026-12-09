@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <!-- Repeated from Directory.Build.props on purpose: this project must also build when it is copied into another
+         repository, where the solution-level props file is not present. ImplicitUsings and Nullable are load bearing
+         for the sources (System.Net.Http is used unqualified, and the code uses nullable annotations). -->
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>NoSni.Http</RootNamespace>
+    <AssemblyName>NoSni.Http</AssemblyName>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <PackageId>NoSni.Http</PackageId>
+    <Description>An HttpClient-compatible client with full SNI control (suppress / decoy), DNS bypass with a real Host header, and simplified TLS version / cipher suite configuration.</Description>
+    <PackageTags>httpclient;sni;tls;http2;http3;dotnet</PackageTags>
+    <IsPackable>true</IsPackable>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="NoSni.Http.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.0" />
+  </ItemGroup>
+
+</Project>

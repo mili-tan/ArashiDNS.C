@@ -1,11 +1,11 @@
-﻿using System;
-using System.Net;
-using System.Net.NetworkInformation;
-using System.Net.Sockets;
-using ARSoft.Tools.Net;
+﻿using ARSoft.Tools.Net;
 using ARSoft.Tools.Net.Dns;
 using McMaster.Extensions.CommandLineUtils;
 using Microsoft.Extensions.DependencyInjection;
+using Flex.Http;
+using System.Net;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
 using IPAddress = System.Net.IPAddress;
 
 // ReSharper disable FunctionNeverReturns
@@ -14,6 +14,28 @@ namespace ArashiDNS.C
 {
     static class Program
     {
+        public static class FlexHttpClientFactoryProvider
+        {
+            private static readonly IServiceCollection Services = new ServiceCollection();
+
+            static FlexHttpClientFactoryProvider()
+            {
+                Services.AddHttpClient("flex")
+                    .ConfigurePrimaryHttpMessageHandler(() => FlexHttpClientFactory.CreateHandler(new FlexHttpClientOptions()
+                    {
+                        Tls =
+                        {
+                            Mode = SniMode.None
+                        }
+                    }));
+            }
+
+            public static readonly IServiceProvider ServiceProvider = Services.BuildServiceProvider();
+
+            public static readonly IHttpClientFactory ClientFactory =
+                ServiceProvider.GetRequiredService<IHttpClientFactory>();
+        }
+
         public static IServiceProvider ServiceProvider = new ServiceCollection().AddHttpClient().BuildServiceProvider();
         public static IHttpClientFactory? ClientFactory = ServiceProvider.GetService<IHttpClientFactory>();
         public static Uri ServerUrl = new("https://1.0.0.1/dns-query");
@@ -23,6 +45,7 @@ namespace ArashiDNS.C
         public static HttpVersionPolicy TargetVersionPolicy = HttpVersionPolicy.RequestVersionOrLower;
         public static IPAddress EcsAddress = IPAddress.Any;
         public static bool UseCache = true;
+        public static bool UseNoSni = false;
         public static bool UseEcs = true;
         public static bool UseLog;
         public static DomainName ServerDomain = DomainName.Parse("1.0.0.1");
@@ -64,6 +87,8 @@ namespace ArashiDNS.C
                 CommandOptionType.NoValue);
             var eOption = cmd.Option("-e", isZh ? "不添加 EDNS Client Subnet。" : "Do not add EDNS Client Subnet",
                 CommandOptionType.NoValue);
+            var noSniOption = cmd.Option("--nosni", isZh ? "不使用 SNI。" : "Do not use SNI",
+                CommandOptionType.NoValue);
             var h2Option = cmd.Option("-h2", isZh ? "强制使用 HTTP/2。" : "Force HTTP/2",
                 CommandOptionType.NoValue);
             var h3Option = cmd.Option("-h3",
@@ -76,6 +101,7 @@ namespace ArashiDNS.C
             var startupDnsOption = cmd.Option<string>("--startup-dns <IPAddress>",
                 isZh ? "用于解析 DoH 服务器地址的 Startup DNS 地址。" : "The startup dns address for resolving the DoH server address", CommandOptionType.SingleValue);
 
+
             cmd.OnExecute(() =>
             {
                 var portUsed = PortIsUse(53);
@@ -83,6 +109,7 @@ namespace ArashiDNS.C
                 if (nOption.HasValue()) UseCache = false;
                 if (eOption.HasValue()) UseEcs = false;
                 if (logOption.HasValue()) UseLog = true;
+                if (noSniOption.HasValue()) UseNoSni = true;
                 if (urlArgument.HasValue) ServerUrl = new Uri(urlArgument.Value!);
                 if (urlBackupArgument.HasValue) BackupServerUrl = new Uri(urlBackupArgument.Value!);
                 if (wOption.HasValue()) Timeout = TimeSpan.FromMilliseconds(double.Parse(wOption.Value()!));
@@ -274,9 +301,16 @@ namespace ArashiDNS.C
 
         public static HttpClient CreateHttpClient(string name = "doh")
         {
-            var client = ClientFactory!.CreateClient(name);
-            client.DefaultRequestVersion = TargetHttpVersion;
-            client.DefaultVersionPolicy = TargetVersionPolicy;
+            var client = (UseNoSni && name == "doh")
+                ? FlexHttpClientFactoryProvider.ClientFactory.CreateClient("flex")
+                : ClientFactory!.CreateClient(name);
+
+            if (!UseNoSni)
+            {
+                client.DefaultRequestVersion = TargetHttpVersion;
+                client.DefaultVersionPolicy = TargetVersionPolicy;
+            }
+
             client.Timeout = Timeout;
             return client;
         }
